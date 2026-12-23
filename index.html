@@ -23,6 +23,24 @@ svg{display:block;width:100%;height:auto;min-height:390px}.land{fill:#243c53;str
 .tech-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.tech{background:#1b2d43;border:1px solid #36516e;border-radius:9px;padding:9px;font-size:12px}.tech b{display:block;color:#f1d18a;font-size:13px}.tech small{color:var(--muted)}
 .footer{text-align:center;color:#71869e;font-size:11px;padding:5px 0 20px}
 .overlay{position:fixed;inset:0;background:#020711d9;display:none;place-items:center;padding:20px;z-index:10}.modal{max-width:480px;width:100%;background:#17283d;border:1px solid #7189a4;border-radius:15px;padding:22px;box-shadow:0 20px 80px #000b}.modal h2{font-size:24px}.modal p{color:#c6d4e4}.modal button{width:100%;margin-top:10px}
+
+/* Version 2: motion, feedback and additional strategic systems */
+@keyframes pulseRing{0%{r:15;opacity:.95;stroke-width:5}100%{r:48;opacity:0;stroke-width:1}}
+@keyframes mapFlash{0%,100%{filter:brightness(1)}35%{filter:brightness(2.1) saturate(1.8)}}
+@keyframes floatUp{0%{opacity:0;transform:translateY(12px) scale(.92)}15%,80%{opacity:1}100%{opacity:0;transform:translateY(-34px) scale(1.05)}}
+@keyframes toastIn{0%{opacity:0;transform:translate(-50%,-18px)}100%{opacity:1;transform:translate(-50%,0)}}
+@keyframes glow{0%,100%{box-shadow:0 0 0 #f2c66d00}50%{box-shadow:0 0 24px #f2c66d55}}
+@keyframes scan{0%{background-position:0 -100%}100%{background-position:0 200%}}
+.country.pulse{animation:mapFlash .7s ease}
+#toast{position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:30;background:#1b3048;border:1px solid #7894b5;color:#fff;padding:12px 18px;border-radius:12px;box-shadow:0 12px 40px #0009;opacity:0;pointer-events:none;max-width:min(90vw,560px);text-align:center}
+#toast.show{animation:toastIn .3s ease forwards}
+.floating{position:fixed;z-index:25;left:50%;top:42%;font-size:25px;font-weight:900;color:#ffe29a;text-shadow:0 3px 12px #000;pointer-events:none;animation:floatUp 1.2s ease forwards}
+.extra-actions{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.mission{border:1px solid #36516e;border-radius:9px;background:#1b2d43;padding:10px;margin:7px 0;font-size:12px}
+.mission b{display:block;color:#f1d18a;font-size:13px}
+.mission button{width:100%;margin-top:7px;padding:8px}
+.meter{height:7px;background:#26384e;border-radius:20px;overflow:hidden;margin-top:7px}.meter span{display:block;height:100%;background:linear-gradient(90deg,#62b6ff,#8ce2b3);transition:width .4s}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 @media(max-width:850px){.layout{grid-template-columns:1fr}.stats{grid-template-columns:repeat(3,1fr)}.map-wrap,svg{min-height:300px}}
 @media(max-width:480px){.stats{grid-template-columns:repeat(2,1fr)}.panel{padding:12px}.actions{grid-template-columns:1fr 1fr}}
 </style>
@@ -58,12 +76,22 @@ svg{display:block;width:100%;height:auto;min-height:390px}.land{fill:#243c53;str
    </div>
    <p class="hint" style="margin:10px 0 0">Nuclear strikes are a fictional game mechanic: they can devastate a target's game units and economy, but create fallout and diplomatic backlash.</p>
   </div>
+  <div class="panel"><h2>🛰️ SPECIAL OPERATIONS</h2>
+   <p class="hint">Spend resources on intelligence, air power, and diplomacy. These are fictional strategy-game actions.</p>
+   <div class="extra-actions">
+    <button class="secondary" onclick="airStrike()">✈️ Air operation</button>
+    <button class="secondary" onclick="spyMission()">🕵️ Spy mission</button>
+    <button class="green" onclick="diplomacy()">🤝 Diplomatic offer</button>
+    <button class="secondary" onclick="trade()">📦 Trade deal</button>
+   </div>
+   <div class="mission"><b>🎯 Current campaign challenge</b><span id="challengeText">Capture your first rival territory.</span><div class="meter"><span id="challengeMeter" style="width:0%"></span></div></div>
+  </div>
   <div class="panel"><h2>📜 INTELLIGENCE & EVENTS</h2><div class="warlog" id="log"></div><button class="full" style="width:100%;margin-top:10px" onclick="endTurn()">⏭️ END TURN</button></div>
   <div class="panel"><h2>🏆 WORLD OBJECTIVE</h2><div class="objective" id="objective">Control all 12 territories to win.</div><div class="progress"><span id="progress"></span></div><p class="hint" id="statusLine">Your campaign has just begun.</p></div>
  </aside>
 </div>
 </main><div class="footer">WORLD DOMINATION: GLOBAL CRISIS · A FICTIONAL TURN-BASED STRATEGY GAME</div>
-<div class="overlay" id="overlay"><div class="modal"><h2 id="modalTitle">Campaign complete</h2><p id="modalText"></p><button onclick="closeModal()">Continue</button></div></div>
+<div id="toast" role="status"></div><div class="overlay" id="overlay"><div class="modal"><h2 id="modalTitle">Campaign complete</h2><p id="modalText"></p><button onclick="closeModal()">Continue</button></div></div>
 <script>
 const countries=[
 {name:"USA",flag:"🇺🇸",owner:"player",troops:14,x:115,y:132,neighbors:[1,2,3],region:"North America"},
@@ -82,12 +110,17 @@ const countries=[
 const names={player:"Your Empire",enemy1:"Northern Alliance",enemy2:"Southern Federation",enemy3:"Eastern Dominion"};
 const colors={player:"#d7ad58",enemy1:"#d95c68",enemy2:"#5798d6",enemy3:"#a47ad2"};
 let gold=180,food=120,turn=1,selected=0,warheads=0,finished=false,tech=0,shield=0,fortifications={},fallout={},nukeCooldown=0;
+let airPower=2,intel=1,alliances={},challengeDone=false,toastTimer=null;
 const $=id=>document.getElementById(id);
 function owned(){return countries.filter(c=>c.owner==="player")}
 function log(msg,type=""){const el=$("log"),d=document.createElement("div");d.className=type;d.textContent=`Turn ${turn}: ${msg}`;el.prepend(d)}
+function toast(message){const el=$("toast");el.textContent=message;el.classList.remove("show");void el.offsetWidth;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2600)}
+function floatText(message){const el=document.createElement("div");el.className="floating";el.textContent=message;document.body.append(el);setTimeout(()=>el.remove(),1250)}
+function animateCountry(index){const groups=$("nodes").children;const g=groups[index];if(g){const c=g.querySelector(".country");c.classList.remove("pulse");void c.getBoundingClientRect();c.classList.add("pulse")}}
+function updateChallenge(){let captured=owned().length-3;$("challengeText").textContent=challengeDone?"Challenge complete! Your people celebrate your first expansion.":`Capture ${Math.max(1,2-captured)} more rival ${captured===0?"territory":"territories"} to complete the expansion challenge.`;$("challengeMeter").style.width=Math.min(100,captured/2*100)+"%";if(captured>=2&&!challengeDone){challengeDone=true;gold+=50;food+=25;log("Campaign challenge completed: +50 gold and +25 food!","good");toast("🏅 Challenge complete! Bonus resources awarded.")}}
 function renderMap(){
  const links=$("links"),nodes=$("nodes");links.innerHTML="";nodes.innerHTML="";
- countries.forEach((c,i)=>c.neighbors.forEach(j=>{if(j>i){let t=countries[j];let l=document.createElementNS("http://www.w3.org/2000/svg","line");l.setAttribute("x1",c.x);l.setAttribute("y1",c.y);l.setAttribute("x2",t.x);l.setAttribute("y2",t.y);l.setAttribute("class","route");links.append(l)}}));
+ countries.forEach((c,i)=>c.neighbors.forEach(j=>{if(j>i){let t=countries[j];let l=document.createElementNS("http://www.w3.org/2000/svg","line");l.setAttribute("x1",c.x);l.setAttribute("y1",c.y);l.setAttribute("x2",t.x);l.setAttribute("y2",t.y);l.setAttribute("class","route");l.style.animation="glow 3s ease-in-out infinite";links.append(l)}}));
  countries.forEach((c,i)=>{let g=document.createElementNS("http://www.w3.org/2000/svg","g");g.style.cursor="pointer";g.onclick=()=>select(i);
  let circle=document.createElementNS("http://www.w3.org/2000/svg","circle");circle.setAttribute("cx",c.x);circle.setAttribute("cy",c.y);circle.setAttribute("r",i===selected?19:16);circle.setAttribute("fill",colors[c.owner]);circle.setAttribute("class","country"+(i===selected?" selected":""));g.append(circle);
  if(fallout[i]){let halo=document.createElementNS("http://www.w3.org/2000/svg","circle");halo.setAttribute("cx",c.x);halo.setAttribute("cy",c.y);halo.setAttribute("r",26);halo.setAttribute("fill","none");halo.setAttribute("stroke","#c8d4df");halo.setAttribute("stroke-width","3");halo.setAttribute("stroke-dasharray","3 4");g.prepend(halo)}
@@ -100,15 +133,16 @@ function render(){
  $("selectedInfo").innerHTML=`<div class="selected-name">${c.flag} ${c.name}</div><span class="pill">${names[c.owner]}</span><span class="pill">${c.region}</span><br>Troops: <b>${c.troops}</b> · Defense: <b>${fortifications[selected]||0}</b><br>Connected to: ${adj}<br>${fallout[selected]?"☢️ <b>Fallout zone</b> — reduced production":c.owner==="player"?"You control this territory.":"Enemy territory — select one of your connected territories to attack."}`;
  $("attackBtn").disabled=c.owner!=="player"||!c.neighbors.some(i=>countries[i].owner!=="player")||c.troops<2||finished;
  $("objective").textContent=`${owned().length} of 12 territories controlled. Capture the whole map to win.`;$("progress").style.width=(owned().length/12*100)+"%";
- $("statusLine").textContent=finished?"Campaign concluded.":`${12-owned().length} territories remain outside your control.`;
+ $("statusLine").textContent=finished?"Campaign concluded.":`${12-owned().length} territories remain outside your control. · ✈️ Air power: ${airPower} · 🕵️ Intel: ${intel}`;
+ updateChallenge();
  $("techGrid").innerHTML=[["Military doctrine","Adds strength to your attacks."],["Civil defense","Reduces damage from enemy strikes."],["Advanced industry","Improves your income each turn."],["Strategic deterrence","Unlocks stronger nuclear game effects."]].map((t,i)=>`<div class="tech"><b>${t[0]} ${tech>i?"✓":""}</b><small>${t[1]} ${tech===i?"· Next research":""}</small></div>`).join("");
 }
 function select(i){selected=i;render()}
 function valid(){if(finished)return false;if(countries[selected].owner!=="player"){log("Select a territory controlled by your empire first.","alert");return false}return true}
-function attack(){if(!valid())return;let s=countries[selected],targets=s.neighbors.filter(i=>countries[i].owner!=="player");if(!targets.length||s.troops<2)return;
+function attack(){if(!valid())return;let s=countries[selected],targets=s.neighbors.filter(i=>countries[i].owner!=="player"&&!alliances[countries[i].owner]);if(!targets.length||s.troops<2)return;
  let ti=targets.sort((a,b)=>countries[a].troops-countries[b].troops)[0],t=countries[ti],committed=Math.max(1,Math.floor(s.troops*.62)),power=committed+Math.floor(Math.random()*8)+tech*2,defense=t.troops+(fortifications[ti]||0)+Math.floor(Math.random()*7);
- gold=Math.max(0,gold-12);s.troops-=committed;
- if(power>defense){let prev=t.owner;t.owner="player";t.troops=Math.max(2,Math.floor((power-defense)/2));delete fortifications[ti];selected=ti;gold+=25;food+=12;log(`Victory! ${t.name} captured from ${names[prev]}.`,"good");checkWin()}
+ gold=Math.max(0,gold-12);s.troops-=committed;animateCountry(selected);
+ if(power>defense){let prev=t.owner;t.owner="player";t.troops=Math.max(2,Math.floor((power-defense)/2));delete fortifications[ti];selected=ti;gold+=25;food+=12;log(`Victory! ${t.name} captured from ${names[prev]}.`,"good");animateCountry(ti);floatText("🏆 TERRITORY CAPTURED!");toast(`🏆 ${t.name} has joined your empire!`);checkWin()}
  else{t.troops=Math.max(1,t.troops-Math.max(1,Math.floor(committed*.22)));log(`Your assault on ${t.name} was repelled. Both sides took losses.`,"alert")}
  render()}
 function recruit(){if(!valid())return;if(gold<32||food<12){log("Recruitment costs 32 gold and 12 food.","alert");return}gold-=32;food-=12;countries[selected].troops+=6;log(`Six troops recruited in ${countries[selected].name}.`,"good");render()}
@@ -121,13 +155,21 @@ function launchNuke(){if(!valid())return;if(!warheads){log("You have no warheads
  if(t.troops===0){t.owner="neutral";}render()}
 function aiTurn(enemy){let own=countries.map((c,i)=>({c,i})).filter(x=>x.c.owner===enemy);if(!own.length)return;let source=own.sort((a,b)=>b.c.troops-a.c.troops)[0],targets=source.c.neighbors.filter(i=>countries[i].owner!==enemy);if(!targets.length){source.c.troops+=2;return}let ti=targets[Math.floor(Math.random()*targets.length)],t=countries[ti];if(source.c.troops<5){source.c.troops+=2;return}let committed=Math.floor(source.c.troops*.55),power=committed+Math.floor(Math.random()*7),def=t.troops+(fortifications[ti]||0)+Math.floor(Math.random()*7)+shield*2;source.c.troops-=committed;if(power>def){let prev=t.owner;t.owner=enemy;t.troops=Math.max(2,Math.floor((power-def)/2));delete fortifications[ti];log(`${names[enemy]} seized ${t.name} from ${names[prev]}.`,"alert")}else{t.troops=Math.max(1,t.troops-1);log(`${names[enemy]} failed to capture ${t.name}.`)}}
 function randomEvent(){let events=[()=>{gold+=35;log("Trade boom: +35 gold.","good")},()=>{food+=30;log("Excellent harvest: +30 food.","good")},()=>{let c=owned()[Math.floor(Math.random()*owned().length)];if(c){c.troops+=4;log(`Volunteers arrive in ${c.name}: +4 troops.`,"good")}},()=>{gold=Math.max(0,gold-22);log("Market crash: -22 gold.","alert")},()=>{let c=owned()[Math.floor(Math.random()*owned().length)];if(c){let i=countries.indexOf(c);fortifications[i]=(fortifications[i]||0)+3;log(`Emergency shelters improve ${c.name}'s defense.`,"good")}}];if(Math.random()<.7)events[Math.floor(Math.random()*events.length)]()}
-function endTurn(){if(finished)return;turn++;let income=owned().length*(22+tech*5);gold+=income;let harvest=owned().length*9;food+=harvest;log(`Your economy produced ${income} gold and ${harvest} food.`,"good");
+function airStrike(){if(!valid())return;if(airPower<1){log("No air operations available. They replenish each turn.","alert");return}
+ let target=countries.map((c,i)=>({c,i})).filter(x=>x.c.owner!=="player"&&!alliances[x.c.owner]).sort((a,b)=>a.c.troops-b.c.troops)[0];
+ if(!target){log("No eligible rival territory for an air operation.");return}
+ airPower--;target.c.troops=Math.max(1,target.c.troops-4-tech);animateCountry(target.i);floatText("✈️ AIR OPERATION");log(`Air operation weakened ${target.c.name}; rival forces lost ${4+tech} strength.`,"good");toast(`✈️ Air operation completed in ${target.c.name}.`);render()}
+function spyMission(){if(!valid())return;if(gold<35){log("A spy mission costs 35 gold.","alert");return}let enemies=countries.map((c,i)=>({c,i})).filter(x=>x.c.owner!=="player");if(!enemies.length)return;gold-=35;intel++;let target=enemies[Math.floor(Math.random()*enemies.length)];log(`Intelligence report: ${target.c.name} has ${target.c.troops} troops and is held by ${names[target.c.owner]}. Intel +1.`,"good");toast(`🕵️ Intelligence gathered on ${target.c.name}.`);render()}
+function diplomacy(){if(!valid())return;let factions=["enemy1","enemy2","enemy3"].filter(f=>countries.some(c=>c.owner===f)&&!alliances[f]);if(!factions.length){log("No rival faction is available for talks.");return}if(gold<45){log("Diplomatic talks cost 45 gold.","alert");return}gold-=45;let faction=factions[Math.floor(Math.random()*factions.length)];if(Math.random()<.62){alliances[faction]=true;log(`${names[faction]} accepted a temporary non-aggression pact. They will not attack you for 3 turns.`,"good");toast(`🤝 Temporary pact signed with ${names[faction]}.`);alliances[faction+"_turns"]=3}else{log(`${names[faction]} rejected your diplomatic offer. The talks cost 45 gold.`,"alert");toast("Diplomatic offer rejected.")}render()}
+function trade(){if(!valid())return;if(food<15){log("A trade deal requires 15 food.","alert");return}food-=15;gold+=38;log("Trade convoy delivered supplies: -15 food, +38 gold.","good");floatText("+38 GOLD");toast("📦 Trade deal completed.");render()}
+function endTurn(){if(finished)return;turn++;airPower=Math.min(4,airPower+1);Object.keys(alliances).filter(k=>k.endsWith("_turns")).forEach(k=>{alliances[k]--;if(alliances[k]<=0){let faction=k.replace("_turns","");delete alliances[k];delete alliances[faction];log(`The non-aggression pact with ${names[faction]} has expired.`,"alert")}});
+ let income=owned().length*(22+tech*5);gold+=income;let harvest=owned().length*9;food+=harvest;log(`Your economy produced ${income} gold and ${harvest} food.`,"good");
  owned().forEach(c=>{let i=countries.indexOf(c);if(fallout[i]){gold=Math.max(0,gold-5);fallout[i]--;if(!fallout[i])log(`Fallout has cleared in ${c.name}.`)}});
  if(food>=owned().length*3)food-=owned().length*3;else{let c=owned()[0];if(c){c.troops=Math.max(1,c.troops-2);log("Food shortage: troops lost strength.","alert")}}
- ["enemy1","enemy2","enemy3"].forEach(aiTurn);randomEvent();if(nukeCooldown>0)nukeCooldown--;render()}
+ ["enemy1","enemy2","enemy3"].filter(f=>!alliances[f]).forEach(aiTurn);randomEvent();if(nukeCooldown>0)nukeCooldown--;render()}
 function checkWin(){if(owned().length===12){finished=true;showModal("👑 WORLD DOMINATION!","You control every territory. Your empire has reshaped the world.");}}
 function showModal(title,msg){$("modalTitle").textContent=title;$("modalText").textContent=msg;$("overlay").style.display="grid"}
 function closeModal(){$("overlay").style.display="none"}
-log("Your government has taken command. Secure your borders, grow your economy, and watch the rival powers.","good");render();
+log("Your government has taken command. Secure your borders, grow your economy, and watch the rival powers.","good");render();toast("🌍 Welcome, Commander. Your campaign begins now.");
 </script>
 </body></html>
