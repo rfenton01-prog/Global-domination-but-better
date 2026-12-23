@@ -1,0 +1,284 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>World Domination: Rise of Empires</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101722;color:#f5f0df;font-family:Arial,sans-serif}
+header{padding:22px;text-align:center;background:linear-gradient(120deg,#111827,#29354b);border-bottom:2px solid #c49a42}
+h1{margin:0;color:#e8bd61;letter-spacing:3px;font-size:clamp(25px,5vw,42px)}
+.sub{color:#b5c1d1;margin-top:8px}
+.stats{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;padding:15px}
+.stat{background:#202d3d;border:1px solid #536174;border-radius:10px;padding:12px 18px;min-width:115px;text-align:center}
+.stat b{display:block;color:#e9bd62;font-size:21px;margin-top:5px}
+main{max-width:1150px;margin:auto;padding:15px}
+.panel{background:#192433;border:1px solid #43536a;border-radius:13px;padding:16px;margin-bottom:15px}
+h2{color:#e8bd61;margin:0 0 12px}
+.world{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.country{min-height:110px;border:2px solid #526174;border-radius:10px;background:#29394b;color:white;padding:10px;cursor:pointer;text-align:left;transition:.15s}
+.country:hover{transform:translateY(-3px);border-color:#e8bd61}
+.country.selected{border:3px solid #f4d477;background:#3b4652}
+.country .flag{font-size:25px}
+.country strong{display:block;margin:5px 0}
+.country small{color:#c1ccda}
+.player{border-color:#d5ae54;background:#39412f}
+.enemy1{border-color:#c74b55}
+.enemy2{border-color:#5c91d4}
+.enemy3{border-color:#a87bd6}
+.actions{display:flex;gap:9px;flex-wrap:wrap}
+button{background:#bd9140;color:#171b20;border:0;border-radius:8px;padding:12px 17px;font-weight:bold;cursor:pointer}
+button:hover{background:#f0c66b}
+button:disabled{opacity:.4;cursor:not-allowed}
+.secondary{background:#34485e;color:white}
+.danger{background:#a83e49;color:white}
+.info{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#log{height:155px;overflow:auto;font-size:13px;line-height:1.7;color:#d3dbe5}
+#log div{border-bottom:1px solid #334256;padding:3px}
+#selectedInfo{line-height:1.8;color:#d5deea}
+footer{text-align:center;padding:20px;color:#8493a5;font-size:12px}
+@media(max-width:650px){.world{grid-template-columns:repeat(2,1fr)}.info{grid-template-columns:1fr}.country{min-height:100px}}
+</style>
+</head>
+<body>
+<header>
+<h1>🌍 WORLD DOMINATION</h1>
+<div class="sub">RISE OF EMPIRES · THE WORLD IS YOURS TO CONQUER</div>
+</header>
+
+<div class="stats">
+<div class="stat">🪙 GOLD<b id="gold">150</b></div>
+<div class="stat">🌾 FOOD<b id="food">100</b></div>
+<div class="stat">⚔️ TOTAL ARMIES<b id="army">35</b></div>
+<div class="stat">🌎 TERRITORIES<b id="count">3</b></div>
+<div class="stat">📅 TURN<b id="turn">1</b></div>
+</div>
+
+<main>
+<div class="panel">
+<h2>🗺️ WORLD CONQUEST MAP</h2>
+<p style="color:#aebccc;font-size:13px">Select a territory to inspect it. Conquer neighboring territories to expand your empire.</p>
+<div class="world" id="world"></div>
+</div>
+
+<div class="info">
+<div class="panel">
+<h2>🏰 TERRITORY COMMAND</h2>
+<div id="selectedInfo">Select a territory on the map.</div>
+<div class="actions" style="margin-top:15px">
+<button onclick="attack()">⚔️ Attack</button>
+<button onclick="recruit()">➕ Recruit</button>
+<button onclick="fortify()" class="secondary">🛡️ Fortify</button>
+<button onclick="moveArmy()" class="secondary">🚩 Reinforce</button>
+</div>
+<p style="color:#9cabbc;font-size:12px">Attacks require a neighboring enemy territory. Recruitment costs 30 gold and 10 food.</p>
+</div>
+<div class="panel">
+<h2>📜 WAR ROOM</h2>
+<div id="log"></div>
+<button onclick="endTurn()" style="width:100%;margin-top:12px">⏭️ END TURN</button>
+</div>
+</div>
+
+<div class="panel">
+<h2>🏆 VICTORY OBJECTIVE</h2>
+<p>Conquer all 12 territories and eliminate every rival empire to become the ruler of the world!</p>
+<p id="objective" style="color:#e8bd61">Your empire is growing. Make your move.</p>
+</div>
+</main>
+<footer>WORLD DOMINATION: RISE OF EMPIRES · A MINI STRATEGY GAME</footer>
+
+<script>
+const countries=[
+{name:"USA",flag:"🇺🇸",owner:"player",troops:12,neighbors:[1,2,3]},
+{name:"Canada",flag:"🇨🇦",owner:"enemy1",troops:9,neighbors:[0,3]},
+{name:"Mexico",flag:"🇲🇽",owner:"enemy2",troops:7,neighbors:[0,3,4]},
+{name:"Brazil",flag:"🇧🇷",owner:"enemy2",troops:10,neighbors:[0,1,2,4]},
+{name:"Argentina",flag:"🇦🇷",owner:"enemy2",troops:6,neighbors:[2,3,5]},
+{name:"UK",flag:"🇬🇧",owner:"enemy1",troops:8,neighbors:[4,6,7]},
+{name:"France",flag:"🇫🇷",owner:"enemy1",troops:8,neighbors:[5,7,8]},
+{name:"Germany",flag:"🇩🇪",owner:"enemy1",troops:11,neighbors:[5,6,8,9]},
+{name:"Egypt",flag:"🇪🇬",owner:"enemy3",troops:7,neighbors:[6,7,9,10]},
+{name:"Russia",flag:"🇷🇺",owner:"enemy3",troops:13,neighbors:[7,8,10,11]},
+{name:"India",flag:"🇮🇳",owner:"enemy3",troops:9,neighbors:[8,9,11]},
+{name:"China",flag:"🇨🇳",owner:"enemy3",troops:12,neighbors:[9,10]}
+];
+
+let gold=150,food=100,turn=1,selected=0;
+let finished=false;
+let fortifications={};
+let lastAction="";
+
+const names={player:"Your Empire",enemy1:"Northern Alliance",enemy2:"Southern Federation",enemy3:"Eastern Dominion"};
+const classes={player:"player",enemy1:"enemy1",enemy2:"enemy2",enemy3:"enemy3"};
+
+function owned(){
+return countries.filter(c=>c.owner==="player");
+}
+function log(s){
+let el=document.getElementById("log");
+el.innerHTML="<div>Turn "+turn+": "+s+"</div>"+el.innerHTML;
+}
+function render(){
+document.getElementById("gold").textContent=gold;
+document.getElementById("food").textContent=food;
+document.getElementById("army").textContent=owned().reduce((a,c)=>a+c.troops,0);
+document.getElementById("count").textContent=owned().length;
+document.getElementById("turn").textContent=turn;
+
+document.getElementById("world").innerHTML=countries.map((c,i)=>`
+<button class="country ${classes[c.owner]} ${selected===i?'selected':''}" onclick="select(${i})">
+<span class="flag">${c.flag}</span>
+<strong>${c.name}</strong>
+<small>${names[c.owner]}</small><br>
+<small>⚔️ ${c.troops} troops ${fortifications[i]?' · 🛡️ fortified':''}</small>
+</button>`).join("");
+
+let c=countries[selected];
+document.getElementById("selectedInfo").innerHTML=
+`<strong style="color:#f0c66b;font-size:20px">${c.flag} ${c.name}</strong><br>
+Controller: ${names[c.owner]}<br>
+Army strength: ${c.troops}<br>
+Defense: ${fortifications[selected]||0}<br>
+Status: ${c.owner==="player"?"Your territory": "Enemy territory"}<br>
+Neighbors: ${c.neighbors.map(n=>countries[n].name).join(", ")}`;
+
+document.getElementById("objective").textContent=
+owned().length===12?"👑 YOU RULE THE WORLD!":owned().length+" of 12 territories conquered.";
+}
+function select(i){
+selected=i;
+render();
+}
+function valid(){
+if(finished)return false;
+if(countries[selected].owner!=="player"){
+log("You must select one of your own territories first.");
+return false;
+}
+return true;
+}
+function attack(){
+if(!valid())return;
+let source=countries[selected];
+let targets=source.neighbors.filter(n=>countries[n].owner!=="player");
+if(!targets.length){log("No enemy neighbors. Expand your empire elsewhere.");return;}
+let targetIndex=targets[0];
+let target=countries[targetIndex];
+if(source.troops<2){log("Not enough troops to attack.");return;}
+let committed=Math.max(1,Math.floor(source.troops*.65));
+let defense=target.troops+(fortifications[targetIndex]||0);
+let power=committed+Math.floor(Math.random()*8);
+let enemyPower=defense+Math.floor(Math.random()*7);
+gold-=10;
+source.troops-=committed;
+if(power>enemyPower){
+target.owner="player";
+target.troops=Math.max(1,Math.floor((power-enemyPower)/2));
+delete fortifications[targetIndex];
+gold+=25;
+food+=10;
+log("🏆 VICTORY! You conquered "+target.name+"!");
+selected=targetIndex;
+}else{
+target.troops=Math.max(1,target.troops-Math.floor(committed*.2));
+log("💥 Attack on "+target.name+" failed! Your forces suffered losses.");
+}
+checkWin();
+render();
+}
+function recruit(){
+if(!valid())return;
+if(gold<30||food<10){log("Not enough resources. Recruitment needs 30 gold and 10 food.");return;}
+gold-=30;food-=10;
+countries[selected].troops+=5;
+log("Five new troops recruited in "+countries[selected].name+".");
+render();
+}
+function fortify(){
+if(!valid())return;
+if(gold<20){log("You need 20 gold to fortify.");return;}
+gold-=20;
+fortifications[selected]=(fortifications[selected]||0)+5;
+log(countries[selected].name+" defenses strengthened by 5.");
+render();
+}
+function moveArmy(){
+if(!valid())return;
+let source=countries[selected];
+let destinations=source.neighbors.filter(n=>countries[n].owner==="player");
+if(!destinations.length){log("No friendly neighboring territory to reinforce.");return;}
+let target=destinations[0];
+if(source.troops<3){log("You need at least 3 troops to reinforce.");return;}
+let amount=Math.floor(source.troops/2);
+source.troops-=amount;
+countries[target].troops+=amount;
+log(amount+" troops moved to "+countries[target].name+".");
+selected=target;
+render();
+}
+function checkWin(){
+if(owned().length===12){
+finished=true;
+setTimeout(()=>alert("👑 WORLD DOMINATION! YOU HAVE CONQUERED THE WORLD!"),100);
+}
+}
+function endTurn(){
+if(finished)return;
+turn++;
+let income=owned().length*18;
+gold+=income;
+food+=owned().length*8;
+log("Your empire earned "+income+" gold and "+(owned().length*8)+" food.");
+if(food>=owned().length*3)food-=owned().length*3;
+else{
+let c=owned()[0];
+if(c){c.troops=Math.max(1,c.troops-2);log("Food shortage! Your armies have suffered.");}
+}
+aiTurn("enemy1");
+aiTurn("enemy2");
+aiTurn("enemy3");
+randomEvent();
+render();
+}
+function aiTurn(enemy){
+let territory=countries.filter(c=>c.owner===enemy);
+if(!territory.length)return;
+let source=territory.sort((a,b)=>b.troops-a.troops)[0];
+let targets=source.neighbors.map(i=>countries[i]).filter(c=>c.owner==="player"||c.owner!==enemy);
+if(!targets.length){source.troops+=2;return;}
+let target=targets[Math.floor(Math.random()*targets.length)];
+if(source.troops<5){source.troops+=2;return;}
+let committed=Math.floor(source.troops*.6);
+let defense=target.troops+(fortifications[countries.indexOf(target)]||0);
+let power=committed+Math.floor(Math.random()*8);
+let enemyPower=defense+Math.floor(Math.random()*8);
+source.troops-=committed;
+if(power>enemyPower){
+let previous=target.owner;
+target.owner=enemy;
+target.troops=Math.max(2,Math.floor((power-enemyPower)/2));
+delete fortifications[countries.indexOf(target)];
+log("🚨 "+names[enemy]+" captured "+target.name+" from "+names[previous]+"!");
+}else{
+target.troops=Math.max(1,target.troops-Math.floor(committed*.2));
+log(names[enemy]+" attacked "+target.name+" but was repelled.");
+}
+}
+function randomEvent(){
+let events=[
+()=>{gold+=40;log("💰 GOLD RUSH! Your treasury gained 40 gold.");},
+()=>{food+=35;log("🌾 Great harvest! You gained 35 food.");},
+()=>{let c=owned()[Math.floor(Math.random()*owned().length)];if(c){c.troops+=4;log("🎖️ Reinforcements arrived in "+c.name+".");}},
+()=>{gold=Math.max(0,gold-20);log("⚡ Economic crisis! You lost 20 gold.");},
+()=>{let c=owned()[Math.floor(Math.random()*owned().length)];if(c){fortifications[countries.indexOf(c)]=(fortifications[countries.indexOf(c)]||0)+3;log("🛡️ A defensive upgrade strengthened "+c.name+".");}}
+];
+if(Math.random()<.55)events[Math.floor(Math.random()*events.length)]();
+}
+log("Your empire has entered the world conflict. Choose your first move!");
+render();
+</script>
+</body>
+</html>
